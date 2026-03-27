@@ -5,9 +5,10 @@ import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
-export default function LoginPage() {
+export default function LoginClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -64,7 +65,7 @@ export default function LoginPage() {
           </p>
         </div>
 
-        {/* Just Registered Banner */}
+        {/* Success Banner */}
         {justRegistered && (
           <div className="bg-green-50 border border-green-200 text-green-600 text-sm px-4 py-3 rounded-xl mb-6 text-center flex items-center justify-center gap-2">
             <span>🎉</span>
@@ -103,11 +104,10 @@ export default function LoginPage() {
 
           {/* Password */}
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-sm font-medium text-gray-700">
-                Password
-              </label>
-            </div>
+            <label className="text-sm font-medium text-gray-700">
+              Password
+            </label>
+
             <div className="relative">
               <input
                 type={showPassword ? "text" : "password"}
@@ -120,10 +120,11 @@ export default function LoginPage() {
                 required
                 className="border border-gray-200 rounded-xl px-4 py-3 pr-12 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200 hover:border-indigo-300 w-full"
               />
+
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors duration-200 text-sm"
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm"
               >
                 {showPassword ? "Hide" : "Show"}
               </button>
@@ -134,7 +135,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className={`w-full py-3 rounded-full font-semibold text-white transition-all duration-200 shadow-md flex items-center justify-center gap-2
+            className={`w-full py-3 rounded-full font-semibold text-white flex items-center justify-center gap-2
               ${loading
                 ? "bg-indigo-300 cursor-not-allowed"
                 : "bg-indigo-600 hover:bg-indigo-700 hover:scale-105 active:scale-95"
@@ -158,12 +159,12 @@ export default function LoginPage() {
           <div className="flex-1 h-px bg-gray-200" />
         </div>
 
-        {/* Signup Link */}
+        {/* Signup */}
         <p className="text-center text-sm text-gray-500">
           Don't have an account?{" "}
           <Link
             href="/signup"
-            className="text-indigo-600 font-semibold hover:underline transition-all duration-200"
+            className="text-indigo-600 font-semibold hover:underline"
           >
             Create one free →
           </Link>
