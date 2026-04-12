@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 
-export default function LoginPage() {
+// Separate component that uses useSearchParams
+function LoginForm() {
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -20,7 +21,6 @@ export default function LoginPage() {
     }
 
     // Clear ALL NextAuth cookies on login page load
-    // This ensures no stale session from a previous user
     document.cookie.split(";").forEach((cookie) => {
       const name = cookie.split("=")[0].trim();
       if (
@@ -54,7 +54,6 @@ export default function LoginPage() {
         setError("Login failed. Please check your credentials.");
       }
     } else {
-      // Hard redirect to fully reload app with new session
       window.location.replace("/dashboard");
     }
   }
@@ -181,5 +180,20 @@ export default function LoginPage() {
 
       </div>
     </div>
+  );
+}
+
+// Main export wraps LoginForm in Suspense
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center py-24">
+          <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+        </div>
+      }
+    >
+      <LoginForm />
+    </Suspense>
   );
 }
