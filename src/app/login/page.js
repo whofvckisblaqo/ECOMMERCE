@@ -2,13 +2,11 @@
 
 import { useState, useEffect } from "react";
 import { signIn } from "next-auth/react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 
-export default function LoginClient() {
-  const router = useRouter();
+export default function LoginPage() {
   const searchParams = useSearchParams();
-
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -20,6 +18,19 @@ export default function LoginClient() {
     if (searchParams.get("registered") === "true") {
       setJustRegistered(true);
     }
+
+    // Clear ALL NextAuth cookies on login page load
+    // This ensures no stale session from a previous user
+    document.cookie.split(";").forEach((cookie) => {
+      const name = cookie.split("=")[0].trim();
+      if (
+        name.includes("next-auth") ||
+        name.includes("__Secure-next-auth") ||
+        name.includes("__Host-next-auth")
+      ) {
+        document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
+      }
+    });
   }, [searchParams]);
 
   async function handleSubmit(e) {
@@ -33,18 +44,18 @@ export default function LoginClient() {
       redirect: false,
     });
 
-    setLoading(false);
-
     if (result?.error) {
-      if (result.error === "No account found with this email") {
+      setLoading(false);
+      if (result.error.includes("No account found")) {
         setError("No account found with this email. Please sign up first.");
-      } else if (result.error === "Incorrect password") {
+      } else if (result.error.includes("Incorrect password")) {
         setError("Incorrect password. Please try again.");
       } else {
         setError("Login failed. Please check your credentials.");
       }
     } else {
-      router.push("/dashboard");
+      // Hard redirect to fully reload app with new session
+      window.location.replace("/dashboard");
     }
   }
 
@@ -65,7 +76,7 @@ export default function LoginClient() {
           </p>
         </div>
 
-        {/* Success Banner */}
+        {/* Just Registered Banner */}
         {justRegistered && (
           <div className="bg-green-50 border border-green-200 text-green-600 text-sm px-4 py-3 rounded-xl mb-6 text-center flex items-center justify-center gap-2">
             <span>🎉</span>
@@ -75,7 +86,7 @@ export default function LoginClient() {
 
         {/* Error */}
         {error && (
-          <div className="bg-red-50 border border-red-200 text-red-500 text-sm px-4 py-3 rounded-xl mb-6 text-center animate-pulse flex items-center justify-center gap-2">
+          <div className="bg-red-50 border border-red-200 text-red-500 text-sm px-4 py-3 rounded-xl mb-6 text-center flex items-center justify-center gap-2">
             <span>⚠️</span>
             {error}
           </div>
@@ -107,7 +118,6 @@ export default function LoginClient() {
             <label className="text-sm font-medium text-gray-700">
               Password
             </label>
-
             <div className="relative">
               <input
                 type={showPassword ? "text" : "password"}
@@ -118,13 +128,12 @@ export default function LoginClient() {
                 }}
                 placeholder="••••••••"
                 required
-                className="border border-gray-200 rounded-xl px-4 py-3 pr-12 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200 hover:border-indigo-300 w-full"
+                className="border border-gray-200 rounded-xl px-4 py-3 pr-16 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200 hover:border-indigo-300 w-full"
               />
-
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm"
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs font-medium transition-colors duration-200"
               >
                 {showPassword ? "Hide" : "Show"}
               </button>
@@ -135,7 +144,7 @@ export default function LoginClient() {
           <button
             type="submit"
             disabled={loading}
-            className={`w-full py-3 rounded-full font-semibold text-white flex items-center justify-center gap-2
+            className={`w-full py-3 rounded-full font-semibold text-white transition-all duration-200 shadow-md flex items-center justify-center gap-2
               ${loading
                 ? "bg-indigo-300 cursor-not-allowed"
                 : "bg-indigo-600 hover:bg-indigo-700 hover:scale-105 active:scale-95"
@@ -159,12 +168,12 @@ export default function LoginClient() {
           <div className="flex-1 h-px bg-gray-200" />
         </div>
 
-        {/* Signup */}
+        {/* Signup Link */}
         <p className="text-center text-sm text-gray-500">
           Don't have an account?{" "}
           <Link
             href="/signup"
-            className="text-indigo-600 font-semibold hover:underline"
+            className="text-indigo-600 font-semibold hover:underline transition-all duration-200"
           >
             Create one free →
           </Link>

@@ -1,28 +1,35 @@
-import mysql from "mysql2/promise";
+import { MongoClient } from "mongodb";
 
-let connection = null;
+const uri = process.env.MONGODB_URI;
+
+if (!uri) {
+  throw new Error("MONGODB_URI is missing from .env.local");
+}
+
+let clientPromise;
+
+if (!global._mongoClientPromise) {
+  const client = new MongoClient(uri, {
+    serverSelectionTimeoutMS: 30000,
+    connectTimeoutMS: 30000,
+  });
+  global._mongoClientPromise = client.connect()
+    .then((c) => {
+      console.log("✅ MongoDB connected successfully!");
+      return c;
+    })
+    .catch((err) => {
+      console.error("❌ MongoDB connection FAILED:", err.message);
+      global._mongoClientPromise = null;
+      throw err;
+    });
+}
+
+clientPromise = global._mongoClientPromise;
 
 export async function getDB() {
-  if (connection) {
-    try {
-      await connection.ping();
-      return connection;
-    } catch {
-      connection = null;
-    }
-  }
-
-  connection = await mysql.createConnection({
-    host: process.env.MYSQL_HOST,
-    port: Number(process.env.MYSQL_PORT),
-    user: process.env.MYSQL_USER,
-    password: process.env.MYSQL_PASSWORD,
-    database: process.env.MYSQL_DATABASE,
-    ssl: {
-      rejectUnauthorized: false,
-    },
-    connectTimeout: 30000,
-  });
-
-  return connection;
+  const client = await clientPromise;
+  return client.db("blaqotechstore");
 }
+
+export default clientPromise;

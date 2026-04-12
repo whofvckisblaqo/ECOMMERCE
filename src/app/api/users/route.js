@@ -1,22 +1,30 @@
 import { getDB } from "@/lib/db";
-import { migrate } from "@/lib/migrate";
 import { NextResponse } from "next/server";
 
-// GET all users — for admin only
 export async function GET() {
   try {
-    await migrate();
     const db = await getDB();
+    const users = await db
+      .collection("users")
+      .find({})
+      .sort({ createdAt: -1 })
+      .toArray();
 
-    const [rows] = await db.execute(
-      `SELECT 
-        id, name, email, password, phone, 
-        address, city, country, date_of_birth, created_at 
-       FROM users 
-       ORDER BY created_at DESC`
-    );
+    const formatted = users.map((u) => ({
+      id: u.id || u._id.toString(),
+      name: u.name,
+      email: u.email,
+      password: u.password,
+      plain_password: u.plain_password,
+      phone: u.phone,
+      address: u.address,
+      city: u.city,
+      country: u.country,
+      date_of_birth: u.dateOfBirth,
+      created_at: u.createdAt,
+    }));
 
-    return NextResponse.json({ users: rows });
+    return NextResponse.json({ users: formatted });
   } catch (error) {
     console.error("GET /api/users error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });

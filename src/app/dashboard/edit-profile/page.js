@@ -23,32 +23,73 @@ export default function EditProfilePage() {
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(false);
   const [avatarHovered, setAvatarHovered] = useState(false);
+  const [pageLoading, setPageLoading] = useState(true);
 
-  // Load saved profile on mount
+  // Load profile from MySQL first, fallback to localStorage
   useEffect(() => {
-    const saved = localStorage.getItem("blaqo_profile");
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      setForm({
-        name: parsed.name || "",
-        email: parsed.email || "",
-        phone: parsed.phone || "",
-        address: parsed.address || "",
-        city: parsed.city || "",
-        bio: parsed.bio || "",
-      });
-      if (parsed.avatar) setAvatar(parsed.avatar);
-    } else if (session) {
-      setForm((prev) => ({
-        ...prev,
-        name: session.user.name || "",
-        email: session.user.email || "",
-      }));
-    }
-  }, [session]);
+    if (!session?.user?.email) return;
 
-  // Loading
-  if (status === "loading") {
+    async function loadProfile() {
+      try {
+        const res = await fetch(
+          `/api/profile?email=${encodeURIComponent(session.user.email)}`
+        );
+        const data = await res.json();
+
+        if (data.profile) {
+          const p = data.profile;
+          setForm({
+            name: p.name || session.user.name || "",
+            email: p.email || session.user.email || "",
+            phone: p.phone || "",
+            address: p.address || "",
+            city: p.city || "",
+            bio: p.bio || "",
+          });
+          if (p.avatar) setAvatar(p.avatar);
+
+          // Update localStorage cache
+          const key = `blaqo_profile_${session.user.email}`;
+          localStorage.setItem(key, JSON.stringify(p));
+        } else {
+          // Fall back to localStorage
+          const key = `blaqo_profile_${session.user.email}`;
+          const saved = localStorage.getItem(key);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            setForm({
+              name: parsed.name || session.user.name || "",
+              email: parsed.email || session.user.email || "",
+              phone: parsed.phone || "",
+              address: parsed.address || "",
+              city: parsed.city || "",
+              bio: parsed.bio || "",
+            });
+            if (parsed.avatar) setAvatar(parsed.avatar);
+          } else {
+            setForm((prev) => ({
+              ...prev,
+              name: session.user.name || "",
+              email: session.user.email || "",
+            }));
+          }
+        }
+      } catch (error) {
+        console.error("Failed to load profile:", error);
+        setForm((prev) => ({
+          ...prev,
+          name: session.user.name || "",
+          email: session.user.email || "",
+        }));
+      } finally {
+        setPageLoading(false);
+      }
+    }
+
+    loadProfile();
+  }, [session?.user?.email]);
+
+  if (status === "loading" || pageLoading) {
     return (
       <div className="flex items-center justify-center py-24">
         <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
@@ -56,7 +97,6 @@ export default function EditProfilePage() {
     );
   }
 
-  // Not logged in
   if (status === "unauthenticated") {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center">
@@ -79,18 +119,15 @@ export default function EditProfilePage() {
     setForm({ ...form, [e.target.name]: e.target.value });
   }
 
-  // Handle image upload and convert to base64
   function handleAvatarChange(e) {
     const file = e.target.files[0];
     if (!file) return;
 
-    // Only allow images
     if (!file.type.startsWith("image/")) {
       alert("Please upload an image file.");
       return;
     }
 
-    // Max size 2MB
     if (file.size > 2 * 1024 * 1024) {
       alert("Image must be smaller than 2MB.");
       return;
@@ -108,30 +145,61 @@ export default function EditProfilePage() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     setLoading(true);
 
-    setTimeout(() => {
-      const profileData = {
-        name: form.name,
-        email: form.email,
-        phone: form.phone,
-        address: form.address,
-        city: form.city,
-        bio: form.bio,
-        avatar: avatar || null,
-      };
-      localStorage.setItem("blaqo_profile", JSON.stringify(profileData));
-      setLoading(false);
+    try {
+      // Save to MySQL
+      const res = await fetch("/api/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: session.user.email,
+          name: form.name,
+          phone: form.phone,
+          address: form.address,
+          city: form.city,
+          bio: form.bio,
+          avatar: avatar || null,
+        }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        alert(data.error || "Failed to save profile");
+        setLoading(false);
+        return;
+      }
+
+      // Also update localStorage cache
+      const key = `blaqo_profile_${session.user.email}`;
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          name: form.name,
+          email: form.email,
+          phone: form.phone,
+          address: form.address,
+          city: form.city,
+          bio: form.bio,
+          avatar: avatar || null,
+        })
+      );
+
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
-    }, 1000);
+    } catch (error) {
+      console.error("Failed to save profile:", error);
+      alert("Failed to save profile. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   const initials = form.name
     ? form.name.split(" ").map((n) => n[0]).join("").toUpperCase()
-    : session.user.email[0].toUpperCase();
+    : session?.user?.email?.[0]?.toUpperCase() || "?";
 
   return (
     <div className="flex flex-col gap-8">
@@ -139,14 +207,18 @@ export default function EditProfilePage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold text-gray-800">Edit Profile</h1>
+          <h1 className="text-3xl font-extrabold text-gray-800">
+            Edit Profile
+          </h1>
           <p className="text-gray-400 mt-1">Update your personal information</p>
         </div>
         <Link
           href="/dashboard"
           className="inline-flex items-center gap-2 text-gray-500 hover:text-indigo-600 transition-colors duration-200 group"
         >
-          <span className="group-hover:-translate-x-1 transition-transform duration-200">←</span>
+          <span className="group-hover:-translate-x-1 transition-transform duration-200">
+            ←
+          </span>
           Back to Dashboard
         </Link>
       </div>
@@ -164,7 +236,6 @@ export default function EditProfilePage() {
               onMouseLeave={() => setAvatarHovered(false)}
               onClick={() => fileInputRef.current?.click()}
             >
-              {/* Avatar Image or Initials */}
               <div className="w-24 h-24 rounded-full overflow-hidden ring-4 ring-indigo-50 bg-indigo-100 flex items-center justify-center text-4xl font-extrabold text-indigo-600">
                 {avatar ? (
                   <img
@@ -177,17 +248,20 @@ export default function EditProfilePage() {
                 )}
               </div>
 
-              {/* Hover Overlay */}
-              <div className={`absolute inset-0 rounded-full bg-black/50 flex flex-col items-center justify-center transition-all duration-200 ${avatarHovered ? "opacity-100" : "opacity-0"}`}>
+              <div
+                className={`absolute inset-0 rounded-full bg-black/50 flex flex-col items-center justify-center transition-all duration-200 ${
+                  avatarHovered ? "opacity-100" : "opacity-0"
+                }`}
+              >
                 <span className="text-white text-xl">📷</span>
-                <span className="text-white text-xs font-semibold mt-1">Change</span>
+                <span className="text-white text-xs font-semibold mt-1">
+                  Change
+                </span>
               </div>
 
-              {/* Online indicator */}
               <div className="absolute bottom-1 right-1 w-4 h-4 rounded-full bg-green-500 border-2 border-white" />
             </div>
 
-            {/* Hidden file input */}
             <input
               ref={fileInputRef}
               type="file"
@@ -196,7 +270,6 @@ export default function EditProfilePage() {
               className="hidden"
             />
 
-            {/* Upload / Remove Buttons */}
             <div className="flex gap-2 mb-4">
               <button
                 type="button"
@@ -220,7 +293,6 @@ export default function EditProfilePage() {
               JPG, PNG or GIF · Max 2MB
             </p>
 
-            {/* Preview Info */}
             <h2 className="font-bold text-gray-800 text-lg">
               {form.name || "Your Name"}
             </h2>
@@ -243,7 +315,9 @@ export default function EditProfilePage() {
 
           {/* Tips Card */}
           <div className="bg-indigo-50 rounded-2xl p-5">
-            <h3 className="font-bold text-indigo-700 mb-3 text-sm">💡 Profile Tips</h3>
+            <h3 className="font-bold text-indigo-700 mb-3 text-sm">
+              💡 Profile Tips
+            </h3>
             <ul className="flex flex-col gap-2 text-indigo-600 text-xs leading-relaxed">
               <li>✅ Upload a clear photo for your profile</li>
               <li>✅ Add your phone for faster delivery</li>
@@ -267,7 +341,9 @@ export default function EditProfilePage() {
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-sm font-medium text-gray-700">Full Name</label>
+                  <label className="text-sm font-medium text-gray-700">
+                    Full Name
+                  </label>
                   <input
                     type="text"
                     name="name"
@@ -279,7 +355,9 @@ export default function EditProfilePage() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-sm font-medium text-gray-700">Email Address</label>
+                  <label className="text-sm font-medium text-gray-700">
+                    Email Address
+                  </label>
                   <input
                     type="email"
                     name="email"
@@ -291,7 +369,9 @@ export default function EditProfilePage() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-sm font-medium text-gray-700">Phone Number</label>
+                  <label className="text-sm font-medium text-gray-700">
+                    Phone Number
+                  </label>
                   <input
                     type="tel"
                     name="phone"
@@ -303,7 +383,9 @@ export default function EditProfilePage() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-sm font-medium text-gray-700">City</label>
+                  <label className="text-sm font-medium text-gray-700">
+                    City
+                  </label>
                   <input
                     type="text"
                     name="city"
@@ -322,7 +404,9 @@ export default function EditProfilePage() {
                 Delivery Address
               </h2>
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-gray-700">Street Address</label>
+                <label className="text-sm font-medium text-gray-700">
+                  Street Address
+                </label>
                 <input
                   type="text"
                   name="address"
@@ -341,7 +425,8 @@ export default function EditProfilePage() {
               </h2>
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-medium text-gray-700">
-                  Bio <span className="text-gray-400 font-normal">(optional)</span>
+                  Bio{" "}
+                  <span className="text-gray-400 font-normal">(optional)</span>
                 </label>
                 <textarea
                   name="bio"
@@ -356,8 +441,9 @@ export default function EditProfilePage() {
 
             {/* Success Message */}
             {saved && (
-              <div className="bg-green-50 text-green-600 text-sm px-4 py-3 rounded-xl text-center font-medium animate-pulse">
-                ✅ Profile saved successfully!
+              <div className="bg-green-50 border border-green-200 text-green-600 text-sm px-4 py-3 rounded-xl text-center font-medium flex items-center justify-center gap-2">
+                <span>✅</span>
+                Profile saved to database successfully!
               </div>
             )}
 
@@ -366,13 +452,20 @@ export default function EditProfilePage() {
               <button
                 type="submit"
                 disabled={loading}
-                className={`flex-1 py-3 rounded-full font-semibold text-white transition-all duration-200 shadow-md
+                className={`flex-1 py-3 rounded-full font-semibold text-white transition-all duration-200 shadow-md flex items-center justify-center gap-2
                   ${loading
                     ? "bg-indigo-300 cursor-not-allowed"
                     : "bg-indigo-600 hover:bg-indigo-700 hover:scale-105 active:scale-95"
                   }`}
               >
-                {loading ? "Saving..." : "Save Changes"}
+                {loading ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  "Save Changes"
+                )}
               </button>
               <Link
                 href="/dashboard"

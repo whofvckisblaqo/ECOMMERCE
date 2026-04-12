@@ -8,21 +8,61 @@ import { CartContext } from "@/lib/CartContext";
 import products from "@/lib/products";
 
 export default function DashboardPage() {
-  const { data: session, status } = useSession();
+  const { data: session, status, update } = useSession({ required: false });
   const { cart } = useContext(CartContext);
   const router = useRouter();
   const [profile, setProfile] = useState(null);
 
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const totalValue = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const totalValue = cart.reduce(
+    (sum, item) => sum + item.price * item.quantity,
+    0
+  );
 
-  // Load saved profile from localStorage
+  // Force session refresh when dashboard loads
   useEffect(() => {
-    const saved = localStorage.getItem("blaqo_profile");
-    if (saved) setProfile(JSON.parse(saved));
+    update();
   }, []);
 
-  // Loading
+  // Load profile — keyed to current logged in user's email
+  useEffect(() => {
+    if (!session?.user?.email) return;
+
+    async function loadProfile() {
+      try {
+        // Try MySQL first
+        const res = await fetch(
+          `/api/profile?email=${encodeURIComponent(session.user.email)}`
+        );
+        const data = await res.json();
+
+        if (data.profile) {
+          setProfile(data.profile);
+          // Update localStorage cache
+          const key = `blaqo_profile_${session.user.email}`;
+          localStorage.setItem(key, JSON.stringify(data.profile));
+        } else {
+          // Fall back to localStorage
+          const key = `blaqo_profile_${session.user.email}`;
+          const saved = localStorage.getItem(key);
+          if (saved) {
+            setProfile(JSON.parse(saved));
+          } else {
+            setProfile(null);
+          }
+        }
+      } catch (error) {
+        // Fall back to localStorage if API fails
+        const key = `blaqo_profile_${session.user.email}`;
+        const saved = localStorage.getItem(key);
+        if (saved) setProfile(JSON.parse(saved));
+        else setProfile(null);
+      }
+    }
+
+    loadProfile();
+  }, [session?.user?.email]);
+
   if (status === "loading") {
     return (
       <div className="flex items-center justify-center py-24">
@@ -31,7 +71,6 @@ export default function DashboardPage() {
     );
   }
 
-  // Not logged in
   if (status === "unauthenticated") {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center">
@@ -50,12 +89,16 @@ export default function DashboardPage() {
     );
   }
 
-  const displayName = profile?.name || session.user.name || "Blaqo User";
-  const displayEmail = profile?.email || session.user.email;
+  const displayName = profile?.name || session?.user?.name || "User";
+  const displayEmail = profile?.email || session?.user?.email;
 
   const initials = displayName
     ? displayName.split(" ").map((n) => n[0]).join("").toUpperCase()
-    : displayEmail[0].toUpperCase();
+    : displayEmail?.[0]?.toUpperCase() || "?";
+
+  function handleSignOut() {
+    window.location.href = "/api/auth/signout?callbackUrl=/login";
+  }
 
   return (
     <div className="flex flex-col gap-8">
@@ -80,20 +123,26 @@ export default function DashboardPage() {
 
           {/* Info */}
           <div className="text-center sm:text-left flex-1">
-            <p className="text-indigo-200 text-sm font-medium mb-1">Welcome back 👋</p>
+            <p className="text-indigo-200 text-sm font-medium mb-1">
+              Welcome back 👋
+            </p>
             <h1 className="text-3xl font-extrabold mb-1">{displayName}</h1>
             <p className="text-indigo-200 text-sm">{displayEmail}</p>
             {profile?.city && (
-              <p className="text-indigo-200 text-sm mt-1">📍 {profile.city}</p>
+              <p className="text-indigo-200 text-sm mt-1">
+                📍 {profile.city}
+              </p>
             )}
             {profile?.bio && (
-              <p className="text-indigo-100 text-sm mt-2 italic">"{profile.bio}"</p>
+              <p className="text-indigo-100 text-sm mt-2 italic">
+                "{profile.bio}"
+              </p>
             )}
           </div>
 
           {/* Sign Out */}
           <button
-            onClick={() => signOut({ callbackUrl: "/" })}
+            onClick={handleSignOut}
             className="shrink-0 bg-white/20 hover:bg-white/30 text-white px-5 py-2 rounded-full text-sm font-semibold transition-all duration-200 hover:scale-105 active:scale-95"
           >
             Sign Out
@@ -141,11 +190,15 @@ export default function DashboardPage() {
             key={stat.label}
             className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 hover:shadow-md hover:-translate-y-1 transition-all duration-300"
           >
-            <div className={`w-12 h-12 ${stat.bg} rounded-xl flex items-center justify-center text-2xl mb-4`}>
+            <div
+              className={`w-12 h-12 ${stat.bg} rounded-xl flex items-center justify-center text-2xl mb-4`}
+            >
               {stat.icon}
             </div>
             <p className="text-gray-400 text-sm mb-1">{stat.label}</p>
-            <p className={`text-2xl font-extrabold ${stat.color}`}>{stat.value}</p>
+            <p className={`text-2xl font-extrabold ${stat.color}`}>
+              {stat.value}
+            </p>
             <p className="text-gray-400 text-xs mt-1">{stat.sub}</p>
           </div>
         ))}
@@ -189,8 +242,12 @@ export default function DashboardPage() {
                     className="w-14 h-14 rounded-xl object-cover"
                   />
                   <div className="flex-1">
-                    <p className="font-semibold text-gray-800 text-sm">{item.name}</p>
-                    <p className="text-gray-400 text-xs mt-0.5">Qty: {item.quantity}</p>
+                    <p className="font-semibold text-gray-800 text-sm">
+                      {item.name}
+                    </p>
+                    <p className="text-gray-400 text-xs mt-0.5">
+                      Qty: {item.quantity}
+                    </p>
                   </div>
                   <p className="font-bold text-indigo-600 text-sm">
                     ₦{((item.price * item.quantity) / 100).toLocaleString()}
@@ -221,7 +278,9 @@ export default function DashboardPage() {
 
           {/* Quick Links */}
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-            <h2 className="text-xl font-bold text-gray-800 mb-4">Quick Links</h2>
+            <h2 className="text-xl font-bold text-gray-800 mb-4">
+              Quick Links
+            </h2>
             <div className="flex flex-col gap-2">
               {[
                 { icon: "📦", label: "My Orders", href: "/orders" },
@@ -275,7 +334,9 @@ export default function DashboardPage() {
                   )}
                 </div>
                 <div>
-                  <p className="font-semibold text-gray-800 text-sm">{displayName}</p>
+                  <p className="font-semibold text-gray-800 text-sm">
+                    {displayName}
+                  </p>
                   <p className="text-gray-400 text-xs">{displayEmail}</p>
                 </div>
               </div>
@@ -290,12 +351,16 @@ export default function DashboardPage() {
                 <p className="text-xs text-gray-400 font-medium">Address</p>
                 <p className="text-sm font-semibold text-gray-700">
                   {profile?.address
-                    ? `${profile.address}${profile.city ? ", " + profile.city : ""}`
+                    ? `${profile.address}${
+                        profile.city ? ", " + profile.city : ""
+                      }`
                     : "—"}
                 </p>
               </div>
               <div className="flex flex-col gap-0.5">
-                <p className="text-xs text-gray-400 font-medium">Account Status</p>
+                <p className="text-xs text-gray-400 font-medium">
+                  Account Status
+                </p>
                 <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-green-600">
                   <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
                   Active
@@ -310,7 +375,9 @@ export default function DashboardPage() {
       {/* ===== RECOMMENDED PRODUCTS ===== */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-gray-800">Recommended For You</h2>
+          <h2 className="text-xl font-bold text-gray-800">
+            Recommended For You
+          </h2>
           <Link
             href="/products"
             className="text-sm text-indigo-600 hover:underline font-medium"
@@ -321,7 +388,11 @@ export default function DashboardPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {products.slice(3, 6).map((product) => (
-            <Link key={product.id} href={`/products/${product.id}`} className="block">
+            <Link
+              key={product.id}
+              href={`/products/${product.id}`}
+              className="block"
+            >
               <div className="flex items-center gap-4 p-3 rounded-xl border border-gray-100 hover:border-indigo-200 hover:bg-indigo-50 hover:-translate-y-0.5 transition-all duration-200 group">
                 <img
                   src={product.image}

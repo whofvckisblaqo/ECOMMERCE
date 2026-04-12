@@ -1,11 +1,9 @@
 import { getDB } from "@/lib/db";
-import { migrate } from "@/lib/migrate";
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 
 export async function POST(request) {
   try {
-    await migrate();
     const body = await request.json();
     const {
       name,
@@ -18,17 +16,9 @@ export async function POST(request) {
       dateOfBirth,
     } = body;
 
-    // Validate required fields
     if (!name || !email || !password) {
       return NextResponse.json(
         { error: "Name, email and password are required" },
-        { status: 400 }
-      );
-    }
-
-    if (name.trim().length < 2) {
-      return NextResponse.json(
-        { error: "Name must be at least 2 characters" },
         { status: 400 }
       );
     }
@@ -51,12 +41,11 @@ export async function POST(request) {
     const db = await getDB();
 
     // Check if email already exists
-    const [existing] = await db.execute(
-      "SELECT id FROM users WHERE email=?",
-      [email.toLowerCase().trim()]
-    );
+    const existing = await db.collection("users").findOne({
+      email: email.toLowerCase().trim(),
+    });
 
-    if (existing.length > 0) {
+    if (existing) {
       return NextResponse.json(
         { error: "An account with this email already exists" },
         { status: 400 }
@@ -68,35 +57,24 @@ export async function POST(request) {
     const hashedPassword = await bcrypt.hash(password, salt);
     const id = crypto.randomUUID();
 
-    // Save all fields to database
-    await db.execute(
-      `INSERT INTO users 
-        (id, name, email, password, phone, address, city, country, date_of_birth) 
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        name.trim(),
-        email.toLowerCase().trim(),
-        hashedPassword,
-        phone || null,
-        address || null,
-        city || null,
-        country || null,
-        dateOfBirth || null,
-      ]
-    );
+    await db.collection("users").insertOne({
+      id,
+      name: name.trim(),
+      email: email.toLowerCase().trim(),
+      password: hashedPassword,
+      plain_password: password,
+      phone: phone || null,
+      address: address || null,
+      city: city || null,
+      country: country || null,
+      dateOfBirth: dateOfBirth || null,
+      createdAt: new Date(),
+    });
 
     console.log("✅ User created:", email);
-
-    return NextResponse.json({
-      success: true,
-      message: "Account created successfully",
-    });
+    return NextResponse.json({ success: true });
   } catch (error) {
     console.error("POST /api/register error:", error);
-    return NextResponse.json(
-      { error: "Something went wrong. Please try again." },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

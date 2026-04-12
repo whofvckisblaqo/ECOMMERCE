@@ -1,7 +1,6 @@
 import NextAuth from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { getDB } from "@/lib/db";
-import { migrate } from "@/lib/migrate";
 import bcrypt from "bcryptjs";
 
 const handler = NextAuth({
@@ -14,26 +13,20 @@ const handler = NextAuth({
       },
       async authorize(credentials) {
         try {
-          await migrate();
           const db = await getDB();
 
           if (!credentials?.email || !credentials?.password) {
             throw new Error("Email and password are required");
           }
 
-          // Find user by email
-          const [users] = await db.execute(
-            "SELECT * FROM users WHERE email=?",
-            [credentials.email.toLowerCase().trim()]
-          );
+          const user = await db.collection("users").findOne({
+            email: credentials.email.toLowerCase().trim(),
+          });
 
-          if (users.length === 0) {
+          if (!user) {
             throw new Error("No account found with this email");
           }
 
-          const user = users[0];
-
-          // Check password
           const passwordMatch = await bcrypt.compare(
             credentials.password,
             user.password
@@ -42,6 +35,8 @@ const handler = NextAuth({
           if (!passwordMatch) {
             throw new Error("Incorrect password");
           }
+
+          console.log("✅ Authorized user:", user.email);
 
           return {
             id: user.id,
@@ -60,15 +55,29 @@ const handler = NextAuth({
   },
   session: {
     strategy: "jwt",
-    maxAge: 30 * 24 * 60 * 60, // 30 days
+    maxAge: 24 * 60 * 60,
+  },
+  cookies: {
+    sessionToken: {
+      name: "next-auth.session-token",
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: false,
+      },
+    },
   },
   secret: process.env.NEXTAUTH_SECRET,
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
-        token.id = user.id;
-        token.name = user.name;
-        token.email = user.email;
+        return {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          sub: user.id,
+        };
       }
       return token;
     },
@@ -79,9 +88,6 @@ const handler = NextAuth({
         session.user.email = token.email;
       }
       return session;
-    },
-    async redirect({ url, baseUrl }) {
-      return `${baseUrl}/dashboard`;
     },
   },
 });

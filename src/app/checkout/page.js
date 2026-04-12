@@ -58,13 +58,19 @@ export default function CheckoutPage() {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center">
         <div className="text-7xl mb-6 animate-bounce">🎉</div>
-        <h2 className="text-3xl font-extrabold text-gray-800 mb-3">Order Placed!</h2>
+        <h2 className="text-3xl font-extrabold text-gray-800 mb-3">
+          Order Placed!
+        </h2>
         <p className="text-gray-400 mb-2">
           Thank you,{" "}
           <span className="text-indigo-600 font-semibold">{form.name}</span>!
         </p>
-        <p className="text-gray-400 mb-8">
+        <p className="text-gray-400 mb-2">
           Your order will be delivered to {form.address}, {form.city}.
+        </p>
+        <p className="text-gray-400 text-sm mb-8">
+          📧 A confirmation email has been sent to{" "}
+          <span className="font-medium text-indigo-500">{form.email}</span>
         </p>
         <div className="flex flex-col sm:flex-row gap-4">
           <button
@@ -88,12 +94,27 @@ export default function CheckoutPage() {
     setForm({ ...form, [e.target.name]: e.target.value });
   }
 
+  // Send confirmation email
+  async function sendConfirmationEmail(order) {
+    try {
+      await fetch("/api/send-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order }),
+      });
+      console.log("✅ Confirmation email sent to:", order.delivery.email);
+    } catch (error) {
+      console.error("Failed to send email:", error);
+    }
+  }
+
   // Paystack payment handler
   function handlePaystackPayment() {
     const PaystackPop = window.PaystackPop;
 
     if (!PaystackPop) {
       alert("Paystack failed to load. Please refresh and try again.");
+      setLoading(false);
       return;
     }
 
@@ -108,7 +129,7 @@ export default function CheckoutPage() {
         phone: form.phone,
         address: `${form.address}, ${form.city}`,
       },
-      onSuccess: (transaction) => {
+      onSuccess: async (transaction) => {
         const order = {
           id: transaction.reference,
           date: new Date().toISOString(),
@@ -124,7 +145,8 @@ export default function CheckoutPage() {
             city: form.city,
           },
         };
-        saveOrder(order);
+        await saveOrder(order);
+        await sendConfirmationEmail(order);
         clearCart();
         setSubmitted(true);
       },
@@ -137,36 +159,46 @@ export default function CheckoutPage() {
     handler.openIframe();
   }
 
-  function handleSubmit(e) {
-    e.preventDefault();
-    setLoading(true);
+  async function handleSubmit(e) {
+  e.preventDefault();
+  setLoading(true);
 
-    if (paymentMethod === "paystack") {
-      handlePaystackPayment();
-    } else {
-      setTimeout(() => {
-        const order = {
-          id: `BLAQO-${Date.now()}`,
-          date: new Date().toISOString(),
-          items: cart,
-          total,
-          paymentMethod: "Pay on Delivery",
-          status: "Processing",
-          delivery: {
-            name: form.name,
-            email: form.email,
-            phone: form.phone,
-            address: form.address,
-            city: form.city,
-          },
-        };
-        saveOrder(order);
-        clearCart();
-        setLoading(false);
-        setSubmitted(true);
-      }, 1500);
+  if (paymentMethod === "paystack") {
+    handlePaystackPayment();
+  } else {
+    const order = {
+      id: `BLAQO-${Date.now()}`,
+      date: new Date().toISOString(),
+      items: cart,
+      total,
+      paymentMethod: "Pay on Delivery",
+      status: "Processing",
+      delivery: {
+        name: form.name,
+        email: form.email,
+        phone: form.phone,
+        address: form.address,
+        city: form.city,
+      },
+    };
+
+    console.log("Saving order:", order);
+
+    const saved = await saveOrder(order);
+    console.log("Order saved result:", saved);
+
+    if (!saved) {
+      alert("Failed to save order. Please try again.");
+      setLoading(false);
+      return;
     }
+
+    await sendConfirmationEmail(order);
+    clearCart();
+    setLoading(false);
+    setSubmitted(true);
   }
+}
 
   return (
     <div>
@@ -188,10 +220,14 @@ export default function CheckoutPage() {
             className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 flex flex-col gap-5"
           >
             {/* Delivery Details */}
-            <h2 className="text-xl font-bold text-gray-800">Delivery Details</h2>
+            <h2 className="text-xl font-bold text-gray-800">
+              Delivery Details
+            </h2>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium text-gray-700">Full Name</label>
+              <label className="text-sm font-medium text-gray-700">
+                Full Name
+              </label>
               <input
                 type="text"
                 name="name"
@@ -204,7 +240,9 @@ export default function CheckoutPage() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium text-gray-700">Email</label>
+              <label className="text-sm font-medium text-gray-700">
+                Email
+              </label>
               <input
                 type="email"
                 name="email"
@@ -217,7 +255,9 @@ export default function CheckoutPage() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium text-gray-700">Phone Number</label>
+              <label className="text-sm font-medium text-gray-700">
+                Phone Number
+              </label>
               <input
                 type="tel"
                 name="phone"
@@ -230,7 +270,9 @@ export default function CheckoutPage() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium text-gray-700">Delivery Address</label>
+              <label className="text-sm font-medium text-gray-700">
+                Delivery Address
+              </label>
               <input
                 type="text"
                 name="address"
@@ -257,7 +299,9 @@ export default function CheckoutPage() {
 
             {/* Payment Method */}
             <div className="flex flex-col gap-3 mt-2">
-              <h2 className="text-xl font-bold text-gray-800">Payment Method</h2>
+              <h2 className="text-xl font-bold text-gray-800">
+                Payment Method
+              </h2>
 
               {/* Paystack Option */}
               <div
@@ -270,14 +314,19 @@ export default function CheckoutPage() {
               >
                 <div
                   className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-200
-                    ${paymentMethod === "paystack" ? "border-indigo-600" : "border-gray-300"}`}
+                    ${paymentMethod === "paystack"
+                      ? "border-indigo-600"
+                      : "border-gray-300"
+                    }`}
                 >
                   {paymentMethod === "paystack" && (
                     <div className="w-2.5 h-2.5 rounded-full bg-indigo-600" />
                   )}
                 </div>
                 <div className="flex-1">
-                  <p className="font-semibold text-gray-800 text-sm">Pay with Paystack</p>
+                  <p className="font-semibold text-gray-800 text-sm">
+                    Pay with Paystack
+                  </p>
                   <p className="text-gray-400 text-xs mt-0.5">
                     Card, Bank Transfer, USSD & more
                   </p>
@@ -298,14 +347,19 @@ export default function CheckoutPage() {
               >
                 <div
                   className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-200
-                    ${paymentMethod === "delivery" ? "border-indigo-600" : "border-gray-300"}`}
+                    ${paymentMethod === "delivery"
+                      ? "border-indigo-600"
+                      : "border-gray-300"
+                    }`}
                 >
                   {paymentMethod === "delivery" && (
                     <div className="w-2.5 h-2.5 rounded-full bg-indigo-600" />
                   )}
                 </div>
                 <div className="flex-1">
-                  <p className="font-semibold text-gray-800 text-sm">Pay on Delivery</p>
+                  <p className="font-semibold text-gray-800 text-sm">
+                    Pay on Delivery
+                  </p>
                   <p className="text-gray-400 text-xs mt-0.5">
                     Pay cash when your order arrives
                   </p>
@@ -336,7 +390,9 @@ export default function CheckoutPage() {
         {/* Order Summary */}
         <div className="lg:w-80">
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sticky top-24">
-            <h2 className="text-xl font-bold text-gray-800 mb-6">Order Summary</h2>
+            <h2 className="text-xl font-bold text-gray-800 mb-6">
+              Order Summary
+            </h2>
 
             <div className="flex flex-col gap-3 mb-6">
               {cart.map((item) => (
@@ -347,7 +403,9 @@ export default function CheckoutPage() {
                     className="w-10 h-10 rounded-lg object-cover"
                   />
                   <div className="flex-1">
-                    <p className="text-sm text-gray-700 font-medium">{item.name}</p>
+                    <p className="text-sm text-gray-700 font-medium">
+                      {item.name}
+                    </p>
                     <p className="text-xs text-gray-400">x{item.quantity}</p>
                   </div>
                   <span className="text-sm font-semibold text-gray-700">

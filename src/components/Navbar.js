@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useContext, useEffect, useState } from "react";
 import { CartContext } from "@/lib/CartContext";
-import { useSession, signOut } from "next-auth/react";
+import { useSession } from "next-auth/react";
 
 export default function Navbar() {
   const { cart } = useContext(CartContext);
@@ -13,15 +13,25 @@ export default function Navbar() {
 
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  // Load profile from localStorage
+  // Load profile from localStorage — keyed to current user email
   useEffect(() => {
-    const saved = localStorage.getItem("blaqo_profile");
+    if (!session?.user?.email) {
+      setProfile(null);
+      return;
+    }
+    const key = `blaqo_profile_${session.user.email}`;
+    const saved = localStorage.getItem(key);
     if (saved) setProfile(JSON.parse(saved));
-  }, []);
+    else setProfile(null);
+  }, [session?.user?.email]);
 
   const initials = session?.user?.name
     ? session.user.name[0].toUpperCase()
-    : session?.user?.email?.[0].toUpperCase();
+    : session?.user?.email?.[0]?.toUpperCase() || "?";
+
+  function handleSignOut() {
+    window.location.href = "/api/auth/signout?callbackUrl=/login";
+  }
 
   return (
     <nav className="bg-white border-b border-gray-200 px-6 py-4 sticky top-0 z-50 shadow-sm">
@@ -72,7 +82,6 @@ export default function Navbar() {
                 href="/dashboard"
                 className="flex items-center gap-2 text-sm text-gray-600 hover:text-indigo-600 font-medium transition-colors duration-200"
               >
-                {/* Avatar */}
                 <div className="w-8 h-8 rounded-full overflow-hidden bg-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-xs ring-2 ring-indigo-100 hover:ring-indigo-400 transition-all duration-200">
                   {profile?.avatar ? (
                     <img
@@ -84,10 +93,12 @@ export default function Navbar() {
                     initials
                   )}
                 </div>
-                <span>{profile?.name || session.user.name || "Dashboard"}</span>
+                <span>
+                  {profile?.name || session.user.name || "Dashboard"}
+                </span>
               </Link>
               <button
-                onClick={() => signOut({ callbackUrl: "/" })}
+                onClick={handleSignOut}
                 className="text-sm text-red-400 hover:text-red-600 hover:bg-red-50 px-4 py-1.5 rounded-full transition-all duration-200 font-medium"
               >
                 Sign Out
@@ -116,14 +127,30 @@ export default function Navbar() {
           className="md:hidden flex flex-col gap-1.5 cursor-pointer"
           onClick={() => setMenuOpen(!menuOpen)}
         >
-          <span className={`block w-6 h-0.5 bg-gray-700 transition-all duration-300 ${menuOpen ? "rotate-45 translate-y-2" : ""}`} />
-          <span className={`block w-6 h-0.5 bg-gray-700 transition-all duration-300 ${menuOpen ? "opacity-0" : ""}`} />
-          <span className={`block w-6 h-0.5 bg-gray-700 transition-all duration-300 ${menuOpen ? "-rotate-45 -translate-y-2" : ""}`} />
+          <span
+            className={`block w-6 h-0.5 bg-gray-700 transition-all duration-300 ${
+              menuOpen ? "rotate-45 translate-y-2" : ""
+            }`}
+          />
+          <span
+            className={`block w-6 h-0.5 bg-gray-700 transition-all duration-300 ${
+              menuOpen ? "opacity-0" : ""
+            }`}
+          />
+          <span
+            className={`block w-6 h-0.5 bg-gray-700 transition-all duration-300 ${
+              menuOpen ? "-rotate-45 -translate-y-2" : ""
+            }`}
+          />
         </button>
       </div>
 
       {/* Mobile Menu */}
-      <div className={`md:hidden overflow-hidden transition-all duration-300 ${menuOpen ? "max-h-72 mt-4" : "max-h-0"}`}>
+      <div
+        className={`md:hidden overflow-hidden transition-all duration-300 ${
+          menuOpen ? "max-h-72 mt-4" : "max-h-0"
+        }`}
+      >
         <div className="flex flex-col gap-4 pb-4">
 
           {/* Mobile Avatar */}
@@ -142,7 +169,7 @@ export default function Navbar() {
               </div>
               <div>
                 <p className="font-semibold text-gray-800 text-sm">
-                  {profile?.name || session.user.name || "Blaqo User"}
+                  {profile?.name || session.user.name || "User"}
                 </p>
                 <p className="text-gray-400 text-xs">{session.user.email}</p>
               </div>
@@ -195,7 +222,7 @@ export default function Navbar() {
                 Edit Profile
               </Link>
               <button
-                onClick={() => signOut({ callbackUrl: "/" })}
+                onClick={handleSignOut}
                 className="text-left text-sm text-red-400 hover:text-red-600 transition-colors duration-200 font-medium"
               >
                 Sign Out

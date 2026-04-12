@@ -60,7 +60,7 @@ export default function Footer() {
             <ul className="flex flex-col gap-2 text-gray-400 text-sm">
               <li>📍 Enugu, Nigeria</li>
               <li>📧 hello@blaqo.com</li>
-              <li>📞 +234 801 234 5678</li>
+              <li>📞 +234 913 750 9389</li>
             </ul>
           </div>
 
